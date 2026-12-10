@@ -13,6 +13,13 @@ html,body{margin:0;height:100%;overflow:hidden;background:#cfe3f0;color:var(--in
 button,select,input{font:inherit;color:inherit}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2f6b3a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="거북이">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 </head>
 <body>
 <canvas id="c" style="position:fixed;inset:0;width:100%;height:100%;display:block;outline:none" tabindex="0"></canvas>
@@ -41,7 +48,9 @@ button,select,input{font:inherit;color:inherit}
 </div>
 
 <div id="loading" style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--card);padding:14px 20px;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.2)">거북이 모델 불러오는 중…</div>
+<button id="hudOpen" class="btn" style="display:none;position:fixed;right:12px;top:12px;z-index:5;box-shadow:0 2px 10px rgba(0,0,0,.2)">☰ 제어창</button>
 <div id="hud">
+<div style="display:flex;justify-content:flex-end;margin:-4px 0 4px"><button id="dlBtn" class="btn" style="padding:3px 10px;margin-right:6px" title="모델이 포함된 단일 HTML 파일로 저장">💾 다운로드</button><button id="hudFold" class="btn" style="padding:3px 10px">접기 ▸</button></div>
 <style>
 #hud{position:fixed;right:12px;top:12px;bottom:12px;width:332px;overflow:auto;background:var(--card);border-radius:14px;padding:14px;box-shadow:0 2px 14px rgba(0,0,0,.16)}
 #hud h3{margin:14px 0 7px;font-size:12px;color:var(--mut);font-weight:600;letter-spacing:.02em}
@@ -61,6 +70,7 @@ select,input[type=range]{width:100%}
 #log{margin:0;padding:0;list-style:none;font-size:12px;color:var(--mut);max-height:110px;overflow:auto}
 #log li{padding:2px 0;border-bottom:1px dashed var(--line)}
 details{margin-top:12px;color:var(--mut);font-size:12px}details summary{cursor:pointer;font-weight:600}details ul{margin:6px 0 0;padding-left:16px}
+body.hudoff #joywrap{bottom:14px!important}
 @media (max-width:760px){#hud{top:auto;left:8px;right:8px;bottom:8px;width:auto;max-height:46vh}#joywrap{bottom:calc(46vh + 14px)}}
 </style>
 <h3>로봇 선택</h3>
@@ -110,9 +120,9 @@ details{margin-top:12px;color:var(--mut);font-size:12px}details summary{cursor:p
 </ul></details>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="lib/three.min.js"></script>
+<script src="lib/OrbitControls.js"></script>
+<script src="lib/GLTFLoader.js"></script>
 <script>
 (function(){
 'use strict';
@@ -507,6 +517,25 @@ function setCfgLocked(l){cfgLocked=l;CFG_IDS.concat(CFG_CHK,['catReset']).forEac
 $('#lockBtn').onclick=function(){if(cfgLocked){setCfgLocked(false)}else{try{localStorage.setItem(CFG_KEY,JSON.stringify(cfgRead()))}catch(e){}setCfgLocked(true)}};
 try{var svc=localStorage.getItem(CFG_KEY);if(svc)cfgApply(JSON.parse(svc))}catch(e){}
 setCfgLocked(true);
+function setHud(open){$('#hud').style.display=open?'':'none';$('#hudOpen').style.display=open?'none':'';document.body.classList.toggle('hudoff',!open);try{localStorage.setItem('tortoiseHud',open?'1':'0')}catch(e){}}
+$('#dlBtn').onclick=function(){
+  var b=$('#dlBtn'),old=b.textContent;b.textContent='준비 중…';b.disabled=true;
+  var names=['tortoise_model.b64.txt','chassis_model.b64.txt'];
+  Promise.all([fetch('index.html').then(function(r){return r.text()}),fetch(names[0]).then(function(r){return r.text()}),fetch(names[1]).then(function(r){return r.text()})]).then(function(a){
+    var emb='window.EMB='+JSON.stringify((function(){var o={};o[names[0]]=a[1].trim();o[names[1]]=a[2].trim();return o})())+';';
+    var html=a[0].replace('<script>\n','<script>'+emb+'<\/script>\n<script>\n');
+    if(html===a[0])throw new Error('inject');
+    return window.claude&&window.claude.use?window.claude.use('downloads').then(function(dl){
+      if(!dl)throw new Error('downloads unavailable');
+      return dl.save({filename:'tortoise_simulator.html',data:new Blob([html],{type:'text/html'})}).catch(function(e){if(e&&/type|data/i.test(String(e.message||e)))return dl.save({filename:'tortoise_simulator.html',data:html});throw e});
+    }):Promise.reject(new Error('no claude runtime'));
+  }).then(function(){
+    b.textContent='저장됨 ✓';
+  }).catch(function(e){console.error(e);b.textContent=(e&&/declin|cancel|reject/i.test(String(e.message||e)))?'취소됨':'저장 불가 — 대화창에서 받기'}).then(function(){setTimeout(function(){b.textContent=old;b.disabled=false},2500)});
+};
+if(window.EMB||window.PWA)$('#dlBtn').style.display='none';
+$('#hudFold').onclick=function(){setHud(false)};$('#hudOpen').onclick=function(){setHud(true)};
+try{if(localStorage.getItem('tortoiseHud')==='0')setHud(false)}catch(e){}
 $('#fence').onchange=function(){fenceGroup.visible=$('#fence').checked};
 var statTimer=0;
 function updateHud(){
@@ -538,7 +567,7 @@ function loop(now){
   renderer.render(scene,camera);
 }
 requestAnimationFrame(loop);
-function loadB64(url){return fetch(url).then(function(r){if(!r.ok)throw new Error(url+' '+r.status);return r.text()}).then(function(b){
+function loadB64(url){return (window.EMB&&window.EMB[url]?Promise.resolve(window.EMB[url]):fetch(url).then(function(r){if(!r.ok)throw new Error(url+' '+r.status);return r.text()})).then(function(b){
   var bin=atob(b.trim()),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
   return new Promise(function(ok,ng){new THREE.GLTFLoader().parse(u.buffer,'',ok,ng)});
 })}
@@ -554,5 +583,7 @@ Promise.all([loadB64('tortoise_model.b64.txt'),loadB64('chassis_model.b64.txt')]
 }).catch(function(e){var ld=$('#loading');if(ld)ld.textContent='모델을 불러오지 못했습니다';console.error(e)});
 })();
 </script>
+<script>if('serviceWorker' in navigator&&location.protocol.indexOf('http')===0){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(e){console.warn('SW',e)})})}
+window.PWA=true;</script>
 </body>
 </html>

@@ -1,10 +1,9 @@
-# 거북이 시뮬레이터 (Tortoise Simulator)
+# 거북이 시뮬레이터 (PWA)
 
-사진 기반 육지거북 GLB 모델을 무한궤도(캐터필러) 위에 얹어 Three.js로 움직여 보는 3D 시뮬레이터입니다.
+GLB 거북 + 무한궤도 Three.js 시뮬레이터. 설치형 웹앱(PWA)이며 첫 방문 후 오프라인에서도 실행됩니다.
 
-- 원격 조종(WASD / 조이스틱) 및 울타리 안 자율 배회
-- 후진 없이 전진하며 방향을 틀어 장애물 회피
-- 다리 4개(대각선 교대)와 머리 움직임, 좌우 궤도 차속 선회
-- 거북 높이·궤도 크기·위치 슬라이더와 잠금/변경 기능
-
-실행: `index.html`을 정적 호스팅(GitHub Pages)으로 열면 됩니다. 모델은 `*.b64.txt`(base64 GLB)로 함께 제공됩니다.
+- 배포: 이 폴더 전체를 정적 호스팅(GitHub Pages 등, HTTPS)에 올립니다.
+- 설치: 브라우저 주소창의 설치 아이콘 / 모바일 "홈 화면에 추가"
+- 로컬 확인: `python3 -m http.server` 후 http://localhost:8000
+- 파일: index.html, sw.js(오프라인 캐시), manifest.webmanifest, icons/, lib/(Three.js r128), 모델 2개(base64 GLB)
+- 앱 파일을 수정하면 sw.js의 CACHE 이름(`tortoise-sim-v1`)을 올려야 갱신됩니다.
