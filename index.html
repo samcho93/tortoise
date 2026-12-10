@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>거북이 시뮬레이터</title>
+<meta name="claude:search" content="사진으로 만든 육지거북 3D 모델(GLB)을 잔디밭 위에서 움직여 보는 시뮬레이터. 키보드나 화면 조이스틱으로 직접 조종하거나 울타리 안 자율 배회를 켜고, 비상정지와 장애물 접촉 정지를 시험한다. 밝은 잔디밭 3D 장면과 오른쪽 상태 패널로 구성. 거북이 시뮬레이터, 거북이 이동 데모로도 불린다.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;700&display=swap">
+<style>
+:root{--ink:#1f2a24;--mut:#5d6b63;--line:#dfe6e1;--card:rgba(255,255,255,.93);--acc:#2f7d4f;--acc2:#e8a33d;--bad:#c9382f;--warn:#b7791f}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#cfe3f0;color:var(--ink);font:13px/1.45 "Noto Sans KR",system-ui,sans-serif}
+button,select,input{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c" style="position:fixed;inset:0;width:100%;height:100%;display:block;outline:none" tabindex="0"></canvas>
+
+<div id="title">
+<style>
+#title{position:fixed;left:14px;top:12px;background:var(--card);border-radius:12px;padding:9px 14px;box-shadow:0 2px 10px rgba(0,0,0,.12);pointer-events:none}
+#title b{font-size:15px}#title span{display:block;color:var(--mut);font-size:12px}
+</style>
+<b>거북이 시뮬레이터</b><span>거북이 GLB + 무한궤도 · 다리·머리 움직임 · 높이 조정</span>
+</div>
+
+<div id="joywrap">
+<style>
+#joywrap{position:fixed;left:14px;bottom:14px;display:flex;gap:12px;align-items:flex-end}
+#joy{width:150px;height:150px;border-radius:50%;background:var(--card);box-shadow:0 2px 10px rgba(0,0,0,.15);position:relative;touch-action:none;user-select:none}
+#joy::before{content:"";position:absolute;left:50%;top:12px;bottom:12px;width:1px;background:var(--line)}
+#joy::after{content:"";position:absolute;top:50%;left:12px;right:12px;height:1px;background:var(--line)}
+#knob{position:absolute;width:56px;height:56px;border-radius:50%;background:var(--acc);left:47px;top:47px;box-shadow:0 2px 6px rgba(0,0,0,.3);z-index:2}
+#keys{background:var(--card);border-radius:10px;padding:8px 11px;font-size:12px;color:var(--mut);box-shadow:0 2px 10px rgba(0,0,0,.12)}
+#keys kbd{background:#eef2ef;border:1px solid var(--line);border-radius:4px;padding:0 5px;font:600 11px "Noto Sans KR",sans-serif;color:var(--ink)}
+@media (max-width:760px){#keys{display:none}#joy{width:120px;height:120px}#knob{width:46px;height:46px;left:37px;top:37px}}
+</style>
+<div id="joy"><div id="knob"></div></div>
+<div id="keys"><kbd>W</kbd> 전진 · <kbd>S</kbd> 정지 &nbsp;<kbd>A</kbd><kbd>D</kbd> 선회<br><kbd>Space</kbd> 비상정지 &nbsp;<kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 호기 선택<br>장면을 한 번 클릭한 뒤 조작 · 드래그로 시점 회전</div>
+</div>
+
+<div id="loading" style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--card);padding:14px 20px;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.2)">거북이 모델 불러오는 중…</div>
+<div id="hud">
+<style>
+#hud{position:fixed;right:12px;top:12px;bottom:12px;width:332px;overflow:auto;background:var(--card);border-radius:14px;padding:14px;box-shadow:0 2px 14px rgba(0,0,0,.16)}
+#hud h3{margin:14px 0 7px;font-size:12px;color:var(--mut);font-weight:600;letter-spacing:.02em}
+#hud h3:first-child{margin-top:0}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 10px;cursor:pointer;min-height:32px}
+.btn:hover{background:#f3f7f4}.btn.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.rb{flex:1;text-align:center}.btn.rb i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.btn.stop{background:var(--bad);border-color:var(--bad);color:#fff;font-weight:700;flex:1}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:6px 0}
+.kv span:nth-child(odd){color:var(--mut)}.kv span:nth-child(even){text-align:right;font-variant-numeric:tabular-nums}
+.bar{height:8px;border-radius:5px;background:#e6ece8;overflow:hidden;margin:3px 0 6px}.bar>div{height:100%;background:var(--acc);width:0}
+.badge{display:inline-block;padding:2px 9px;border-radius:99px;font-weight:600;font-size:12px;background:#e4f2e9;color:var(--acc)}
+.badge.warn{background:#fbf0d9;color:var(--warn)}.badge.bad{background:#fbe2df;color:var(--bad)}
+label.chk{display:flex;gap:7px;align-items:center;margin:4px 0;cursor:pointer}
+select,input[type=range]{width:100%}
+#log{margin:0;padding:0;list-style:none;font-size:12px;color:var(--mut);max-height:110px;overflow:auto}
+#log li{padding:2px 0;border-bottom:1px dashed var(--line)}
+details{margin-top:12px;color:var(--mut);font-size:12px}details summary{cursor:pointer;font-weight:600}details ul{margin:6px 0 0;padding-left:16px}
+@media (max-width:760px){#hud{top:auto;left:8px;right:8px;bottom:8px;width:auto;max-height:46vh}#joywrap{bottom:calc(46vh + 14px)}}
+</style>
+<h3>로봇 선택</h3>
+<div class="row" id="tabs"></div>
+<div class="row" style="margin-top:6px"><span style="color:var(--mut)">운용 대수</span>
+<select id="count" style="width:auto"><option value="1">1대</option><option value="2">2대</option><option value="3" selected>3대</option></select></div>
+
+<h3>선택 거북이 상태</h3>
+<div class="row"><button class="btn on" id="mRemote">원격 조종</button><button class="btn" id="mAuto">자율 배회</button><span class="badge" id="status" style="margin-left:auto">대기</span></div>
+<div class="kv">
+<span>속도</span><span id="vTxt">0.00 m/s</span>
+<span>위치</span><span id="pTxt">0.0, 0.0 m</span>
+<span>접촉 정지</span><span id="bTxt">0회</span>
+</div>
+<div class="bar"><div id="vBar"></div></div>
+
+<h3>안전·조종</h3>
+<div class="row"><button class="btn stop" id="estop">비상정지 (Space)</button><button class="btn stop" id="estopAll" style="flex:.7">전체</button></div>
+<div class="row" style="margin-top:6px"><span style="color:var(--mut)">조종 최고속도</span>
+<select id="vlim" style="width:auto"><option value="0.3" selected>평상시 0.3 m/s</option><option value="0.5">최고 0.5 m/s</option></select></div>
+
+<h3 style="display:flex;align-items:center;gap:8px">높이·크기 조정 <span id="lockBadge" style="font-size:11px;font-weight:600;color:var(--mut)">🔒 고정됨</span><button class="btn" id="lockBtn" style="margin-left:auto;padding:3px 10px">변경</button></h3>
+<div class="row"><span style="color:var(--mut);min-width:86px">거북 높이</span><input type="range" id="bh" min="-0.1" max="0.2" step="0.005" value="-0.01" style="flex:1"><span id="bhV" style="min-width:52px;text-align:right">-1.0 cm</span></div>
+<div class="row" style="margin-top:4px"><span style="color:var(--mut);min-width:86px">궤도 크기</span><input type="range" id="cs" min="0.15" max="0.9" step="0.01" value="0.32" style="flex:1"><span id="csV" style="min-width:52px;text-align:right">0.32</span></div>
+<div class="row" style="margin-top:4px"><span style="color:var(--mut);min-width:86px">궤도 앞뒤</span><input type="range" id="cx" min="-0.3" max="0.3" step="0.005" value="-0.02" style="flex:1"><span id="cxV" style="min-width:52px;text-align:right">-2.0 cm</span></div>
+<div class="row" style="margin-top:4px"><span style="color:var(--mut);min-width:86px">궤도 좌우 간격</span><input type="range" id="cw" min="0.3" max="1.6" step="0.01" value="0.86" style="flex:1"><span id="cwV" style="min-width:52px;text-align:right">0.86</span></div>
+<div class="row" style="margin-top:4px"><span style="color:var(--mut);min-width:86px">궤도 높낮이</span><input type="range" id="cy" min="-0.1" max="0.2" step="0.005" value="0" style="flex:1"><span id="cyV" style="min-width:52px;text-align:right">0.0 cm</span></div>
+<button class="btn" id="catReset" style="margin:4px 0">궤도 기본값</button>
+<label class="chk"><input type="checkbox" id="stretch" checked> 다리를 늘려 바닥에 닿게</label>
+<label class="chk"><input type="checkbox" id="showcat" checked> 무한궤도 표시</label>
+
+<h3>보기</h3>
+<label class="chk"><input type="checkbox" id="trail" checked> 이동 경로 표시</label>
+<label class="chk"><input type="checkbox" id="follow"> 카메라가 선택 거북이 추적</label>
+<label class="chk"><input type="checkbox" id="fence" checked> 가상 울타리 표시</label>
+
+<h3>이벤트 기록</h3>
+<ul id="log"></ul>
+
+<details><summary>이 시뮬레이터에 대해</summary>
+<ul>
+<li>거북이 외형은 사진에서 생성한 GLB(약 8만 점)를 그대로 사용합니다.</li>
+<li>거북이를 무한궤도(캐터필러) 위에 얹었습니다. 좌우 궤도가 속도 차로 선회하며 벨트 무늬가 흐릅니다.</li><li>거북 높이와 궤도 크기는 슬라이더로 조정, 다리 늘이기를 켜면 발이 바닥에 닿습니다.</li>
+<li>한 덩어리 메시를 위치별로 나눠 다리 4개(대각선 쌍 교대)와 머리(끄덕임·회전)를 움직입니다.</li>
+<li>후진하지 않음: 막히면 전진하면서 방향을 틀어 피함 · 전방 거리에 따라 감속 · 직접 조종 시 접촉하면 정지</li>
+<li>자율 배회: 10×7m 울타리 안 무작위 이동, 장애물·다른 거북이 회피</li>
+</ul></details>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script>
+(function(){
+'use strict';
+
+var $=function(s){return document.querySelector(s)};
+var clamp=function(x,a,b){return Math.max(a,Math.min(b,x))};
+var wrap=function(a){while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a};
+var rnd=function(a,b){return a+Math.random()*(b-a)};
+var PI=Math.PI;
+
+/* ---------- 상수 ---------- */
+var FX=5,FZ=3.5;                              // 가상 울타리 반폭 (10 x 7 m)
+var RROB=0.38;                                // 접촉 판정 반지름
+var RMIN=0.8,WBASE=0.6,ACC=0.35,DEC=0.9,TRACK=0.185;
+var COLORS=[0xe8a33d,0x3f9bd6,0xb066cf];
+var CSS=['#e8a33d','#3f9bd6','#b066cf'];
+
+/* ---------- 렌더러·장면 ---------- */
+var canvas=$('#c');
+var renderer=new THREE.WebGLRenderer({canvas:canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+var scene=new THREE.Scene();
+scene.background=new THREE.Color(0xcfe3f0);
+scene.fog=new THREE.Fog(0xcfe3f0,22,60);
+var camera=new THREE.PerspectiveCamera(45,1,0.05,120);
+camera.position.set(3.6,2.6,5.6);
+var controls=new THREE.OrbitControls(camera,canvas);
+controls.target.set(-0.5,0.2,0.3);controls.enableDamping=true;controls.dampingFactor=0.08;
+controls.minDistance=0.8;controls.maxDistance=30;controls.maxPolarAngle=1.5;controls.update();
+
+scene.add(new THREE.HemisphereLight(0xdcecff,0x4d6b3a,0.85));
+var sun=new THREE.DirectionalLight(0xfff3d6,0.85);
+sun.position.set(6,10,4);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+var sc=sun.shadow.camera;sc.left=-9;sc.right=9;sc.top=9;sc.bottom=-9;sc.near=1;sc.far=30;
+sun.shadow.bias=-0.0006;sun.shadow.normalBias=0.02;
+scene.add(sun);scene.add(sun.target);
+
+/* ---------- 잔디밭 ---------- */
+(function(){
+  var c=document.createElement('canvas');c.width=c.height=512;var g=c.getContext('2d');
+  g.fillStyle='#62973e';g.fillRect(0,0,256,512);g.fillStyle='#548a36';g.fillRect(256,0,256,512);
+  for(var i=0;i<9000;i++){
+    var x=Math.random()*512,y=Math.random()*512,l=rnd(5,13),a=rnd(-0.5,0.5)-PI/2;
+    var s=Math.floor(rnd(-22,22));
+    g.strokeStyle='rgb('+(86+s)+','+(140+s)+','+(58+s*0.6)+')';g.lineWidth=1.2;
+    g.beginPath();g.moveTo(x,y);g.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);g.stroke();
+  }
+  var t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(15,15);t.anisotropy=8;
+  var m=new THREE.Mesh(new THREE.PlaneGeometry(60,60),new THREE.MeshLambertMaterial({map:t}));
+  m.rotation.x=-PI/2;m.receiveShadow=true;scene.add(m);
+})();
+(function(){ // 잔디 풀
+  var N=9000,geo=new THREE.ConeGeometry(0.009,0.065,4);geo.translate(0,0.032,0);
+  var im=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial({color:0xffffff}),N);
+  var d=new THREE.Object3D(),col=new THREE.Color();
+  for(var i=0;i<N;i++){
+    d.position.set(rnd(-7.5,7.5),0,rnd(-5.5,5.5));d.rotation.set(rnd(-.25,.25),rnd(0,6.28),rnd(-.25,.25));
+    d.scale.set(1,rnd(.6,1.4),1);d.updateMatrix();im.setMatrixAt(i,d.matrix);
+    col.setRGB(rnd(.28,.38),rnd(.52,.66),rnd(.18,.26));im.setColorAt(i,col);
+  }
+  scene.add(im);
+})();
+
+/* ---------- 장애물·울타리·나무 ---------- */
+var obstacles=[];
+function addRock(x,z,r){
+  var geo=new THREE.IcosahedronGeometry(1,1),p=geo.attributes.position;
+  for(var i=0;i<p.count;i++){var k=1+rnd(-.12,.12);p.setXYZ(i,p.getX(i)*k,p.getY(i)*k,p.getZ(i)*k)}
+  geo.computeVertexNormals();
+  var m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x8d8d86,roughness:.95,flatShading:true}));
+  m.scale.set(r,r*0.7,r);m.position.set(x,r*0.45,z);m.rotation.y=rnd(0,6);m.castShadow=m.receiveShadow=true;scene.add(m);
+  obstacles.push({x:x,z:z,r:r});
+}
+addRock(-0.4,-1.7,0.40);addRock(2.3,0.5,0.34);addRock(-3.1,-0.4,0.46);addRock(0.9,2.3,0.30);addRock(3.6,-2.2,0.38);
+function addTree(x,z,trunkR,collide){
+  var g=new THREE.Group();
+  var tr=new THREE.Mesh(new THREE.CylinderGeometry(trunkR*0.8,trunkR,1.6,10),new THREE.MeshLambertMaterial({color:0x7a5a3a}));tr.position.y=0.8;tr.castShadow=true;g.add(tr);
+  var cr=new THREE.Mesh(new THREE.SphereGeometry(trunkR*7,14,10),new THREE.MeshLambertMaterial({color:0x3f7d3a}));cr.position.y=2.2+trunkR*3;cr.castShadow=true;g.add(cr);
+  g.position.set(x,0,z);scene.add(g);
+  if(collide)obstacles.push({x:x,z:z,r:trunkR});
+}
+addTree(-2.3,2.5,0.2,true);
+for(var ti=0;ti<12;ti++){var ta=ti/12*PI*2+rnd(-.2,.2),tr_=rnd(9,13);addTree(Math.cos(ta)*tr_,Math.sin(ta)*tr_*0.8,rnd(.18,.3),false)}
+var fenceGroup=new THREE.Group();
+(function(){
+  var pm=new THREE.MeshLambertMaterial({color:0xe8c13a}),pts=[];
+  function post(x,z){var m=new THREE.Mesh(new THREE.CylinderGeometry(0.018,0.018,0.5,8),pm);m.position.set(x,0.25,z);fenceGroup.add(m)}
+  for(var x=-FX;x<=FX;x++){post(x,-FZ);post(x,FZ)}
+  for(var z=-FZ+1;z<FZ;z++){post(-FX,z);post(FX,z)}
+  [0.42,0.22].forEach(function(y){
+    var g=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-FX,y,-FZ),new THREE.Vector3(FX,y,-FZ),new THREE.Vector3(FX,y,FZ),new THREE.Vector3(-FX,y,FZ),new THREE.Vector3(-FX,y,-FZ)]);
+    fenceGroup.add(new THREE.Line(g,new THREE.LineBasicMaterial({color:0xf2a516})));
+  });
+  scene.add(fenceGroup);
+})();
+
+/* ---------- 거북이 (GLB 모델) ---------- */
+function makeIdSprite(n,col){
+  var c=document.createElement('canvas');c.width=c.height=128;var g=c.getContext('2d');
+  g.fillStyle='#fff';g.beginPath();g.arc(64,64,56,0,7);g.fill();g.fillStyle=col;g.beginPath();g.arc(64,64,48,0,7);g.fill();
+  g.fillStyle='#fff';g.font='bold 64px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(String(n),64,68);
+  var s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true}));s.scale.set(0.2,0.2,1);return s;
+}
+var robots=[],modelTemplate=null;
+/* 한 덩어리 메시를 위치로 나눠 다리 4개와 머리에 가중치를 준다 (점 이동 방식) */
+var HIPY=0.125;
+/* 무한궤도(캐터필러) 모델: 모델 좌표에서 길이 1.0(x), 폭 0.84(z), 높이 0.31(y). 벨트 둘레를 따라 줄무늬가 흐르게 한다 */
+var TL=0.365,TR=0.135,TYC=0.135,TPAD=34,TP=4*TL+2*PI*TR;
+var chassisTemplate=null;
+function makeTrack(geo){
+  var P=geo.attributes.position.array,n=geo.attributes.position.count,a=new Float32Array(4*n);
+  for(var i=0;i<n;i++){
+    var x=P[3*i],y=P[3*i+1],z=P[3*i+2],m=0,s=0;
+    var d=Math.hypot(Math.max(Math.abs(x)-TL,0),y-TYC);
+    if(Math.abs(z)>0.27&&y<0.285&&Math.abs(d-TR)<0.03){
+      m=1;
+      if(Math.abs(x)<=TL){s=(y>TYC)?(x+TL):(2*TL+PI*TR+(TL-x))}
+      else if(x>TL){s=2*TL+TR*(PI/2-Math.atan2(y-TYC,x-TL))}
+      else{var al=Math.atan2(y-TYC,x+TL),be=al<0?al+2*PI:al;s=4*TL+PI*TR+TR*(1.5*PI-be)}
+    }
+    var ang=2*PI*TPAD*s/TP;
+    a[4*i]=Math.sin(ang);a[4*i+1]=Math.cos(ang);a[4*i+2]=m;a[4*i+3]=z<0?-1:1;
+  }
+  geo.setAttribute('trk',new THREE.BufferAttribute(a,4));
+}
+function makeChassisMat(){
+  var m=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.6,metalness:0.25});
+  m.userData.u={uAL:{value:0},uAR:{value:0}};
+  m.onBeforeCompile=function(sh){
+    sh.uniforms.uAL=m.userData.u.uAL;sh.uniforms.uAR=m.userData.u.uAR;
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 trk;\nvarying vec4 vTrk;').replace('#include <begin_vertex>','#include <begin_vertex>\nvTrk=trk;');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec4 vTrk;\nuniform float uAL;\nuniform float uAR;').replace('#include <color_fragment>','#include <color_fragment>\nif(vTrk.z>0.5){float u=vTrk.w<0.0?uAL:uAR;float st=vTrk.x*cos(u)-vTrk.y*sin(u);diffuseColor.rgb*=mix(0.4,1.2,smoothstep(-0.25,0.25,st));}');
+  };
+  return m;
+}
+var LEGC=[[0.25,0.17,0],[0.25,-0.17,PI],[-0.215,0.19,PI],[-0.215,-0.195,0]];   // 앞왼, 앞오른, 뒤왼, 뒤오른 (x, z, 위상 오프셋)
+var HEADP=[0.24,0.17];
+function sstep(a,b,x){var t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)}
+function makeSkin(geo){
+  var pa=geo.attributes.position,P=pa.array,n=pa.count,base=new Float32Array(P);
+  var leg=[[],[],[],[]],head=[];
+  for(var i=0;i<n;i++){
+    var x=P[3*i],y=P[3*i+1],z=P[3*i+2],bj=-1,bd=1e9;
+    if(y<HIPY){for(var j=0;j<4;j++){var d=Math.hypot(x-LEGC[j][0],z-LEGC[j][1]);if(d<bd){bd=d;bj=j}}}
+    if(bj>=0&&bd<0.115){var w=sstep(HIPY,0.06,y);if(w>0)leg[bj].push([i,w]);continue}
+    if(x>0.24&&Math.abs(z)<0.14){var hw=sstep(0.24,0.29,x);if(hw>0)head.push([i,hw])}
+  }
+  function pack(a){var ix=new Int32Array(a.length),w=new Float32Array(a.length);for(var k=0;k<a.length;k++){ix[k]=a[k][0];w[k]=a[k][1]}return {ix:ix,w:w}}
+  return {pa:pa,base:base,leg:leg.map(pack),head:pack(head)};
+}
+function poseSkin(r,amp,t,ext){
+  var sk=r.skin;if(!sk)return;var P=sk.pa.array,B=sk.base,ph=r.phase;
+  for(var j=0;j<4;j++){
+    var cx=LEGC[j][0],cz=LEGC[j][1],a0=ph+LEGC[j][2],th=0.5*amp*Math.sin(a0),lift=0.022*amp*Math.max(0,Math.cos(a0));
+    var L=sk.leg[j],ix=L.ix,W=L.w;
+    for(var k=0;k<ix.length;k++){
+      var i3=3*ix[k],w=W[k],a=th*w,c=Math.cos(a),s=Math.sin(a),dx=B[i3]-cx,by=B[i3+1],dy=by-ext*clamp((HIPY-by)/HIPY,0,1)-HIPY;
+      P[i3]=cx+dx*c-dy*s;P[i3+1]=HIPY+dx*s+dy*c+lift*w;P[i3+2]=B[i3+2];
+    }
+  }
+  var H=sk.head,hx=HEADP[0],hy=HEADP[1];
+  var nod=0.07*amp*Math.sin(ph*2)+0.03*Math.sin(t*0.9+r.id*2);
+  var yaw=clamp(-r.w*0.35,-0.45,0.45)+0.16*Math.sin(t*0.45+r.id*1.7)*(1-0.5*amp);
+  var cy=Math.cos(yaw),sy=Math.sin(yaw),shift=0.012*amp*Math.sin(ph);
+  for(var k2=0;k2<H.ix.length;k2++){
+    var i4=3*H.ix[k2],w2=H.w[k2],dx2=B[i4]-hx,dy2=B[i4+1]-hy,dz2=B[i4+2];
+    var an=nod*w2,cn=Math.cos(an),sn=Math.sin(an),x1=dx2*cn-dy2*sn,y1=dx2*sn+dy2*cn;
+    var ay=yaw*w2,cyy=Math.cos(ay),syy=Math.sin(ay);
+    P[i4]=hx+x1*cyy+dz2*syy+shift*w2;P[i4+1]=hy+y1;P[i4+2]=-x1*syy+dz2*cyy;
+  }
+  sk.pa.needsUpdate=true;
+}
+var TMAT=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.62,metalness:0});
+function Robot(id,x,z,th,mode){
+  this.id=id;this.x=x;this.z=z;this.th=th;this.v=0;this.w=0;this.mode=mode;this.active=true;
+  this.estop=false;this.bump=0;this.bumps=0;this.status='대기';this.sKind='';this.phase=Math.random()*6;this.accel=0;
+  this.as='pause';this.asT=rnd(1,3);this.tx=x;this.tz=z;this.pvx=x;this.pvz=z;this.slow=false;
+  var root=this.root=new THREE.Group();root.userData.rid=id;
+  var ring=new THREE.Mesh(new THREE.RingGeometry(0.48,0.52,48),new THREE.MeshBasicMaterial({color:COLORS[id],transparent:true,opacity:.85,side:THREE.DoubleSide}));
+  ring.rotation.x=-PI/2;ring.position.y=0.006;root.add(ring);this.ring=ring;
+  var lab=makeIdSprite(id+1,CSS[id]);lab.position.y=0.66;root.add(lab);
+  var body=this.body=modelTemplate.clone(true);root.add(body);
+  this.skin=null;this.dL=0;this.dR=0;
+  var ch=this.chassis=chassisTemplate.clone(true);root.add(ch);this.cmat=makeChassisMat();
+  ch.traverse(function(o){if(o.isMesh){o.geometry=o.geometry.clone();o.frustumCulled=false;o.material=this.cmat;o.castShadow=true;
+    var ca=o.geometry.attributes.color,n=ca.count,cf=new Float32Array(3*n);
+    for(var q=0;q<n;q++){cf[3*q]=ca.array[ca.itemSize*q]/255;cf[3*q+1]=ca.array[ca.itemSize*q+1]/255;cf[3*q+2]=ca.array[ca.itemSize*q+2]/255}
+    o.geometry.setAttribute('color',new THREE.BufferAttribute(cf,3));o.geometry.computeVertexNormals();makeTrack(o.geometry)}}.bind(this));
+  body.traverse(function(o){if(o.isMesh&&!this.skin){o.geometry=o.geometry.clone();o.frustumCulled=false;
+    var ca=o.geometry.attributes.color,n=ca.count,cf=new Float32Array(3*n);
+    for(var q=0;q<n;q++){cf[3*q]=ca.array[ca.itemSize*q]/255;cf[3*q+1]=ca.array[ca.itemSize*q+1]/255;cf[3*q+2]=ca.array[ca.itemSize*q+2]/255}
+    o.geometry.setAttribute('color',new THREE.BufferAttribute(cf,3));
+    o.geometry.computeVertexNormals();this.skin=makeSkin(o.geometry)}}.bind(this));
+  var tg=new THREE.BufferGeometry();this.tpos=new Float32Array(3*1500);tg.setAttribute('position',new THREE.BufferAttribute(this.tpos,3));tg.setDrawRange(0,0);
+  this.tline=new THREE.Line(tg,new THREE.LineBasicMaterial({color:COLORS[id]}));this.tline.frustumCulled=false;scene.add(this.tline);this.tn=0;
+  scene.add(root);robots.push(this);
+}
+var sel=0;
+
+/* ---------- 이벤트 기록 ---------- */
+var simT=0,logs=[];
+function fmt(t){var m=Math.floor(t/60),s=Math.floor(t%60);return (m<10?'0':'')+m+':'+(s<10?'0':'')+s}
+function log(r,txt){logs.unshift(fmt(simT)+' · '+(r.id+1)+'호기 '+txt);if(logs.length>40)logs.pop();logDirty=true}
+var logDirty=true;
+
+/* ---------- 입력 ---------- */
+var keys={},joy={x:0,y:0};
+addEventListener('keydown',function(e){
+  var k=e.key.toLowerCase();
+  if(e.target&&(e.target.tagName==='SELECT'||e.target.tagName==='INPUT')&&k!==' '&&!/^[wasd]$/.test(k)&&!/^[1-3]$/.test(k)&&!/^arrow/.test(k))return;
+  if(k===' '){e.preventDefault();if(robots[sel])toggleEstop(robots[sel]);return}
+  if(k>='1'&&k<='3'){var i=+k-1;if(robots[i]&&robots[i].active)select(i);return}
+  if(k==='arrowup')k='w';if(k==='arrowdown')k='s';if(k==='arrowleft')k='a';if(k==='arrowright')k='d';
+  if('wasd'.indexOf(k)>=0&&k.length===1){keys[k]=true;e.preventDefault()}
+});
+addEventListener('keyup',function(e){
+  var k=e.key.toLowerCase();if(k==='arrowup')k='w';if(k==='arrowdown')k='s';if(k==='arrowleft')k='a';if(k==='arrowright')k='d';keys[k]=false});
+addEventListener('blur',function(){keys={}});
+(function(){
+  var el=$('#joy'),kn=$('#knob'),act=false;
+  function mv(e){
+    var r=el.getBoundingClientRect(),R=r.width/2,dx=e.clientX-(r.left+R),dy=e.clientY-(r.top+R),l=Math.hypot(dx,dy),m=R-28;
+    if(l>m){dx*=m/l;dy*=m/l}
+    kn.style.left=(R-28+dx)+'px';kn.style.top=(R-28+dy)+'px';joy.x=dx/m;joy.y=-dy/m;
+  }
+  el.addEventListener('pointerdown',function(e){act=true;el.setPointerCapture(e.pointerId);mv(e)});
+  el.addEventListener('pointermove',function(e){if(act)mv(e)});
+  function end(){act=false;joy.x=joy.y=0;var R=el.getBoundingClientRect().width/2;kn.style.left=(R-28)+'px';kn.style.top=(R-28)+'px'}
+  el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
+})();
+var dn=null;
+canvas.addEventListener('pointerdown',function(e){dn=[e.clientX,e.clientY];canvas.focus()});
+canvas.addEventListener('pointerup',function(e){
+  if(!dn||Math.hypot(e.clientX-dn[0],e.clientY-dn[1])>5)return;
+  var rc=canvas.getBoundingClientRect(),m=new THREE.Vector2((e.clientX-rc.left)/rc.width*2-1,-((e.clientY-rc.top)/rc.height)*2+1);
+  var rcst=new THREE.Raycaster();rcst.setFromCamera(m,camera);
+  var hit=rcst.intersectObjects(robots.filter(function(r){return r.active}).map(function(r){return r.root}),true);
+  if(hit.length){var o=hit[0].object;while(o&&o.userData.rid===undefined)o=o.parent;if(o)select(o.userData.rid)}
+});
+
+/* ---------- 보조 계산 ---------- */
+function omegaMax(v){return Math.abs(v)/RMIN+WBASE}
+function threats(r){
+  var L=[],c=Math.cos(r.th),s=Math.sin(r.th),i,o,dx,dz;
+  for(i=0;i<obstacles.length;i++){o=obstacles[i];dx=o.x-r.x;dz=o.z-r.z;L.push({f:dx*c-dz*s,l:dx*s+dz*c,r:o.r})}
+  for(i=0;i<robots.length;i++){o=robots[i];if(o===r||!o.active)continue;dx=o.x-r.x;dz=o.z-r.z;L.push({f:dx*c-dz*s,l:dx*s+dz*c,r:RROB,rob:true,d:Math.hypot(dx,dz)})}
+  return L;
+}
+function frontDist(r,L){
+  var d=9;
+  for(var i=0;i<L.length;i++){var t=L[i];if(t.f>0&&Math.abs(t.l)<t.r+0.26){d=Math.min(d,t.f-t.r-0.42)}}
+  return d;
+}
+function pickTarget(r){
+  for(var n=0;n<30;n++){
+    var x=rnd(-FX+0.9,FX-0.9),z=rnd(-FZ+0.9,FZ-0.9),ok=true;
+    for(var i=0;i<obstacles.length;i++){if(Math.hypot(x-obstacles[i].x,z-obstacles[i].z)<obstacles[i].r+0.8)ok=false}
+    if(ok&&Math.hypot(x-r.x,z-r.z)>1.5){r.tx=x;r.tz=z;return}
+  }
+  r.tx=0;r.tz=0;
+}
+
+/* ---------- 로봇 한 스텝 ---------- */
+
+function step(r,dt){
+  var sp=Math.abs(r.v),L=threats(r),fd=frontDist(r,L),vCmd=0,wCmd=0,kind='',txt='대기',hard=false;
+  if(r.bump>0)r.bump-=dt;
+  if(r.bcool>0)r.bcool-=dt;
+  r.slow=false;
+  if(r.mode==='remote'){
+    if(r===robots[sel]){
+      var f=(keys.w?1:0)-(keys.s?1:0)+joy.y,st=(keys.d?1:0)-(keys.a?1:0)+joy.x;
+      f=clamp(f,-1,1);st=clamp(st,-1,1);
+      vCmd=f>0?f*parseFloat($('#vlim').value):0;wCmd=-st*omegaMax(r.v);   // 후진 없음: 뒤로 누르면 정지
+      if(Math.abs(f)>0.02||Math.abs(st)>0.05)txt='주행';
+    }
+  }else{
+    // 자율 배회: 울타리 안 무작위 이동 + 회피
+    if(r.as==='go'&&r.commit>0)r.commit-=dt;
+    if(r.as==='go'&&fd<1.0&&!(r.commit>0)){
+      // 정면이 막힘 → 후진 없이, 전진하면서 트인 쪽으로 방향을 튼다
+      var best=null;for(var q=0;q<L.length;q++){var tq=L[q];if(tq.f>0&&Math.abs(tq.l)<tq.r+0.26&&(!best||tq.f<best.f))best=tq}
+      var bear0=Math.atan2(-(r.tz-r.z),r.tx-r.x),e0=wrap(bear0-r.th);
+      r.tdir=(best&&Math.abs(best.l)>0.06)?(best.l>=0?1:-1):(e0>=0?1:-1);
+      r.as='turn';r.asT=7;log(r,'정면 장애물 → 전진하며 방향 전환');
+    }
+    if(r.as==='turn'){
+      vCmd=0.1;wCmd=r.tdir*omegaMax(0.1);txt='회피 선회';kind='warn';r.asT-=dt;
+      if(fd>1.3){r.as='go';r.commit=1.2}
+      else if(r.asT<=0){pickTarget(r);r.as='go';r.commit=0}
+    }else if(r.as==='go'){
+      var bear=Math.atan2(-(r.tz-r.z),r.tx-r.x),err=wrap(bear-r.th),av=0,nearRob=false;
+      for(var i=0;i<L.length;i++){var t=L[i];
+        if(t.f>0&&t.f<1.6&&Math.abs(t.l)<t.r+0.55){av+=(t.l>=0?1:-1)*((1.6-t.f)/1.6)*1.0}
+        if(t.rob&&t.f>0&&t.d<0.9&&Math.abs(t.l)<0.6)nearRob=true;
+      }
+      vCmd=nearRob?0:0.22*Math.max(0.3,Math.cos(err));
+      wCmd=clamp((r.commit>0?0:1.4*err)+av,-omegaMax(r.v),omegaMax(r.v));
+      txt='배회 중';
+      if(Math.hypot(r.tx-r.x,r.tz-r.z)<0.4){r.as='pause';r.asT=rnd(3,6)}
+      if(Math.abs(r.x)>FX-0.35||Math.abs(r.z)>FZ-0.35){r.tx=clamp(r.x,-FX+1.5,FX-1.5)*0.3;r.tz=clamp(r.z,-FZ+1.5,FZ-1.5)*0.3}
+    }else if(r.as==='pause'){
+      vCmd=0;txt='둘러보기';r.asT-=dt;if(r.asT<=0){pickTarget(r);r.as='go'}
+    }
+  }
+  if(r.estop){vCmd=0;wCmd=0;kind='bad';txt='비상정지';hard=true}
+  if(r.bump>0&&vCmd>0&&!r.estop){vCmd=0;kind='warn';txt='접촉 정지';hard=true}
+  // 전방 초음파 감속
+  if(vCmd>0&&fd<1.0){var k=clamp((fd-0.1)/0.9,0,1);if(r.as==='turn'&&r.mode==='auto')k=Math.max(k,0.6);if(k<1){vCmd*=k;r.slow=true;if(!kind){kind='warn';txt='장애물 감속'}}}
+  // 가감속
+  var a=(vCmd*r.v<0||Math.abs(vCmd)<Math.abs(r.v))?DEC:ACC;if(hard)a=2.6;
+  var vp=r.v;r.v+=clamp(vCmd-r.v,-a*dt,a*dt);
+  r.w+=clamp(wCmd-r.w,-1.6*dt,1.6*dt);
+  r.accel+=((r.v-vp)/dt-r.accel)*Math.min(1,dt*6);
+  r.th=wrap(r.th+r.w*dt);r.x+=Math.cos(r.th)*r.v*dt;r.z-=Math.sin(r.th)*r.v*dt;
+  // 자율 모드 울타리 한계
+  if(r.mode==='auto'){r.x=clamp(r.x,-FX+0.2,FX-0.2);r.z=clamp(r.z,-FZ+0.2,FZ-0.2)}
+  // 충돌 처리 (접촉 정지)
+  var hit=false,i2,o,dx,dz,d,m;
+  for(i2=0;i2<obstacles.length;i2++){o=obstacles[i2];dx=r.x-o.x;dz=r.z-o.z;d=Math.hypot(dx,dz);m=RROB+o.r;
+    if(d<m&&d>1e-4){r.x=o.x+dx/d*m;r.z=o.z+dz/d*m;hit=true}}
+  for(i2=0;i2<robots.length;i2++){o=robots[i2];if(o===r||!o.active)continue;dx=r.x-o.x;dz=r.z-o.z;d=Math.hypot(dx,dz);m=RROB*2;
+    if(d<m&&d>1e-4){var p=(m-d)/2;r.x+=dx/d*p;r.z+=dz/d*p;o.x-=dx/d*p;o.z-=dz/d*p;hit=true}}
+  if(hit&&Math.abs(r.v)>0.03&&r.bump<=0){
+    if(!(r.bcool>0)){r.bumps++;log(r,'접촉 감지');r.bcool=2}
+    if(r.mode==='auto'){r.v*=0.4;r.bump=0.25;if(r.as!=='turn'){r.tdir=r.tdir||1;r.as='turn';r.asT=7}}
+    else{r.v=0;r.bump=1.2}
+  }
+  r.status=txt;r.sKind=kind;
+  // 경로
+  if(Math.hypot(r.x-r.pvx,r.z-r.pvz)>0.08&&r.tn<1500){r.tpos[r.tn*3]=r.x;r.tpos[r.tn*3+1]=0.012;r.tpos[r.tn*3+2]=r.z;r.tn++;
+    r.tline.geometry.setDrawRange(0,r.tn);r.tline.geometry.attributes.position.needsUpdate=true;r.pvx=r.x;r.pvz=r.z}
+}
+function animate(r,dt,t){
+  var root=r.root;root.position.set(r.x,0,r.z);root.rotation.y=r.th;
+  r.phase+=(r.v/0.2)*PI*2*dt;
+  var amp=Math.min(1,Math.abs(r.v)/0.06);
+  var bh=parseFloat($('#bh').value),cs=parseFloat($('#cs').value),ext=$('#stretch').checked?Math.max(bh,0):0;
+  var cxo=parseFloat($('#cx').value),cw=parseFloat($('#cw').value),cyo=parseFloat($('#cy').value);
+  r.chassis.visible=$('#showcat').checked;r.chassis.scale.set(cs,cs,cs*cw);r.chassis.position.set(cxo,cyo,0);
+  var TW=0.35*cs*cw;r.dL+=(r.v-r.w*TW)*dt;r.dR+=(r.v+r.w*TW)*dt;
+  var kk=2*PI*TPAD/(TP*cs);r.cmat.userData.u.uAL.value=(r.dL*kk)%(2*PI);r.cmat.userData.u.uAR.value=(r.dR*kk)%(2*PI);
+  poseSkin(r,amp,t,ext);
+  // 몸통은 아주 약하게만 흔들어 걸음 무게감을 준다
+  var b=r.body,ph=r.phase;
+  b.rotation.z=amp*0.012*Math.sin(ph)+clamp(r.accel*0.02,-0.03,0.03);
+  b.rotation.x=amp*0.014*Math.sin(ph*2);
+  b.position.y=bh+amp*0.004*Math.abs(Math.sin(ph));
+  r.ring.material.opacity=(robots[sel]===r)?0.95:0.4;
+  r.ring.scale.setScalar(robots[sel]===r?1:0.9);
+  r.tline.visible=$('#trail').checked;
+}
+
+/* ---------- UI ---------- */
+function toggleEstop(r){
+  r.estop=!r.estop;log(r,r.estop?'비상정지 작동':'비상정지 해제');
+  if(r.mode==='auto'&&!r.estop){r.as='pause';r.asT=1}
+}
+function select(i){if(!robots[i])return;sel=i;refreshTabs();refreshMode();hudDirty=true}
+var hudDirty=true;
+function refreshTabs(){
+  var h='';
+  robots.forEach(function(r,i){if(!r.active)return;h+='<button class="btn rb'+(i===sel?' on':'')+'" data-i="'+i+'"><i style="background:'+CSS[i]+'"></i>'+(i+1)+'호기</button>'});
+  $('#tabs').innerHTML=h;
+  Array.prototype.forEach.call($('#tabs').children,function(b){b.onclick=function(){select(+b.dataset.i)}});
+}
+function refreshMode(){
+  var r=robots[sel];if(!r)return;$('#mRemote').classList.toggle('on',r.mode==='remote');$('#mAuto').classList.toggle('on',r.mode==='auto');
+  $('#estop').textContent=r.estop?'비상정지 해제':'비상정지 (Space)';
+}
+$('#mRemote').onclick=function(){robots[sel].mode='remote';refreshMode()};
+$('#mAuto').onclick=function(){var r=robots[sel];r.mode='auto';r.as='pause';r.asT=0.5;refreshMode();log(r,'자율 배회 시작')};
+$('#estop').onclick=function(){toggleEstop(robots[sel]);refreshMode()};
+$('#estopAll').onclick=function(){var any=robots.some(function(r){return r.active&&!r.estop});robots.forEach(function(r){if(r.active&&r.estop!==any)toggleEstop(r)});refreshMode()};
+$('#count').onchange=function(){
+  var n=+$('#count').value;robots.forEach(function(r,i){r.active=i<n;r.root.visible=r.active;r.tline.visible=r.active});
+  if(!robots[sel].active)sel=0;refreshTabs();refreshMode();
+};
+$('#bh').oninput=function(){$('#bhV').textContent=(+this.value*100).toFixed(1)+' cm'};
+$('#cs').oninput=function(){$('#csV').textContent=(+this.value).toFixed(2)};
+$('#cx').oninput=function(){$('#cxV').textContent=(+this.value*100).toFixed(1)+' cm'};
+$('#cw').oninput=function(){$('#cwV').textContent=(+this.value).toFixed(2)};
+$('#cy').oninput=function(){$('#cyV').textContent=(+this.value*100).toFixed(1)+' cm'};
+$('#catReset').onclick=function(){[['bh',-0.01],['cs',0.32],['cx',-0.02],['cw',0.86],['cy',0]].forEach(function(p){var e=$('#'+p[0]);e.value=p[1];e.oninput()})};
+/* 높이·크기 설정 고정: 기본은 잠금, [변경]으로 풀고 [고정]을 누르면 현재 값을 저장해 다음에도 유지 */
+var CFG_IDS=['bh','cs','cx','cw','cy'],CFG_CHK=['stretch','showcat'],CFG_KEY='tortoiseCfgV2',cfgLocked=true;
+function cfgApply(c){CFG_IDS.forEach(function(id){if(c[id]!=null){var e=$('#'+id);e.value=c[id];if(e.oninput)e.oninput()}});CFG_CHK.forEach(function(id){if(c[id]!=null)$('#'+id).checked=!!c[id]})}
+function cfgRead(){var c={};CFG_IDS.forEach(function(id){c[id]=+$('#'+id).value});CFG_CHK.forEach(function(id){c[id]=$('#'+id).checked});return c}
+function setCfgLocked(l){cfgLocked=l;CFG_IDS.concat(CFG_CHK,['catReset']).forEach(function(id){$('#'+id).disabled=l});
+  $('#lockBtn').textContent=l?'변경':'고정';$('#lockBadge').textContent=l?'🔒 고정됨':'🔓 변경 중';$('#lockBadge').style.color=l?'':'#c0392b'}
+$('#lockBtn').onclick=function(){if(cfgLocked){setCfgLocked(false)}else{try{localStorage.setItem(CFG_KEY,JSON.stringify(cfgRead()))}catch(e){}setCfgLocked(true)}};
+try{var svc=localStorage.getItem(CFG_KEY);if(svc)cfgApply(JSON.parse(svc))}catch(e){}
+setCfgLocked(true);
+$('#fence').onchange=function(){fenceGroup.visible=$('#fence').checked};
+var statTimer=0;
+function updateHud(){
+  var r=robots[sel];if(!r)return;var b=$('#status');
+  b.textContent=r.status;b.className='badge'+(r.sKind?' '+r.sKind:'');
+  $('#vTxt').textContent=r.v.toFixed(2)+' m/s';
+  $('#pTxt').textContent=r.x.toFixed(1)+', '+(-r.z).toFixed(1)+' m';
+  $('#bTxt').textContent=r.bumps+'회';
+  $('#vBar').style.width=clamp(Math.abs(r.v)/0.5,0,1)*100+'%';
+  if(logDirty){$('#log').innerHTML=logs.slice(0,8).map(function(s){return '<li>'+s+'</li>'}).join('')||'<li>—</li>';logDirty=false}
+  $('#estop').textContent=r.estop?'비상정지 해제':'비상정지 (Space)';
+  $('#mRemote').classList.toggle('on',r.mode==='remote');$('#mAuto').classList.toggle('on',r.mode==='auto');
+}
+
+/* ---------- 메인 루프 ---------- */
+function resize(){var w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+  if(w<=760){camera.position.multiplyScalar(1)}}
+addEventListener('resize',resize);resize();
+var lastLoadErr=false;
+var last=performance.now(),acc=0,prevTarget=new THREE.Vector3();
+function loop(now){
+  requestAnimationFrame(loop);
+  var dt=Math.min(0.05,(now-last)/1000);last=now;simT+=dt;
+  robots.forEach(function(r){if(r.active){step(r,dt);animate(r,dt,simT)}});
+  if($('#follow').checked&&robots[sel]){var r=robots[sel],tx=r.x,tz=r.z;var dx=(tx-controls.target.x)*Math.min(1,dt*3),dz=(tz-controls.target.z)*Math.min(1,dt*3);
+    controls.target.x+=dx;controls.target.z+=dz;camera.position.x+=dx;camera.position.z+=dz}
+  controls.update();
+  statTimer+=dt;if(statTimer>0.12||hudDirty){statTimer=0;hudDirty=false;updateHud()}
+  renderer.render(scene,camera);
+}
+requestAnimationFrame(loop);
+function loadB64(url){return fetch(url).then(function(r){if(!r.ok)throw new Error(url+' '+r.status);return r.text()}).then(function(b){
+  var bin=atob(b.trim()),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+  return new Promise(function(ok,ng){new THREE.GLTFLoader().parse(u.buffer,'',ok,ng)});
+})}
+Promise.all([loadB64('tortoise_model.b64.txt'),loadB64('chassis_model.b64.txt')]).then(function(gs){
+  var g=gs[0];chassisTemplate=gs[1].scene;
+  modelTemplate=g.scene;
+  modelTemplate.traverse(function(o){if(o.isMesh){o.material=TMAT;o.castShadow=true;o.receiveShadow=false}});
+  new Robot(0,-1.8,0.8,0.2,'remote');new Robot(1,1.4,-1.6,2.6,'auto');new Robot(2,3.2,1.9,3.5,'auto');
+  robots.forEach(function(r){r.as='pause';r.asT=rnd(0.5,2)});
+  var ld=$('#loading');if(ld)ld.remove();refreshTabs();refreshMode();
+  log(robots[1],'자율 배회 시작');log(robots[2],'자율 배회 시작');
+  window.__sim={robots:robots,select:select};
+}).catch(function(e){var ld=$('#loading');if(ld)ld.textContent='모델을 불러오지 못했습니다';console.error(e)});
+})();
+</script>
+</body>
+</html>
