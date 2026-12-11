@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>거북이 시뮬레이터</title>
-<meta name="claude:search" content="사진으로 만든 육지거북 3D 모델(GLB)을 잔디밭 위에서 움직여 보는 시뮬레이터. 키보드나 화면 조이스틱으로 직접 조종하거나 울타리 안 자율 배회를 켜고, 비상정지와 장애물 접촉 정지를 시험한다. 밝은 잔디밭 3D 장면과 오른쪽 상태 패널로 구성. 거북이 시뮬레이터, 거북이 이동 데모로도 불린다.">
+<meta name="claude:search" content="사진으로 만든 육지거북 3D 모델(GLB)을 잔디밭 위에서 움직여 보는 시뮬레이터. 다리는 전후 스윙에 측방 들림이 더해진 2축 움직임이다. 키보드나 화면 조이스틱으로 직접 조종하거나 울타리 안 자율 배회를 켜고, 비상정지와 장애물 접촉 정지를 시험한다. 밝은 잔디밭 3D 장면과 오른쪽 상태 패널로 구성. 거북이 시뮬레이터, 거북이 이동 데모로도 불린다.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;700&display=swap">
 <style>
 :root{--ink:#1f2a24;--mut:#5d6b63;--line:#dfe6e1;--card:rgba(255,255,255,.93);--acc:#2f7d4f;--acc2:#e8a33d;--bad:#c9382f;--warn:#b7791f}
@@ -43,14 +43,50 @@ button,select,input{font:inherit;color:inherit}
 #keys kbd{background:#eef2ef;border:1px solid var(--line);border-radius:4px;padding:0 5px;font:600 11px "Noto Sans KR",sans-serif;color:var(--ink)}
 @media (max-width:760px){#keys{display:none}#joy{width:120px;height:120px}#knob{width:46px;height:46px;left:37px;top:37px}}
 </style>
+<style>
+#dv{position:fixed;inset:0;z-index:100;display:none;--bg:#eceff3;--fg:#111827;--mut:#6b7280;--pn:#ffffffe8;--ac:#2563eb;background:var(--bg);color:var(--fg);font-size:13px}
+@media(prefers-color-scheme:dark){#dv{--bg:#1f2430;--fg:#f3f4f6;--mut:#9ca3af;--pn:#111827ee;--ac:#60a5fa}}
+#dv canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#d_hud{position:absolute;top:10px;right:10px;width:260px;max-height:calc(100% - 20px);overflow:auto;background:var(--pn);border-radius:10px;padding:10px 12px;box-shadow:0 2px 10px #0003;box-sizing:border-box}
+#d_hud h1{font-size:14px;margin:0 0 6px}#d_hud h2{font-size:12px;color:var(--mut);margin:10px 0 4px;font-weight:600}
+#dv .row{display:flex;gap:6px;align-items:center;margin:4px 0;flex-wrap:wrap}
+#dv .dbtn{font:inherit;padding:4px 9px;border-radius:6px;border:1px solid #9ca3af;background:transparent;color:inherit;cursor:pointer}
+#dv .dbtn.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+#dv input[type=range]{flex:1;min-width:90px;width:auto}#dv label{display:flex;align-items:center;gap:4px;margin:0}
+#dv .v{font-variant-numeric:tabular-nums;min-width:46px;text-align:right;color:var(--mut)}
+#d_fold{position:absolute;top:10px;right:10px;display:none;z-index:3}
+#d_back{position:absolute;top:10px;left:10px;z-index:3;background:var(--pn)}
+@media(max-width:600px){#d_hud{width:auto;left:10px;max-height:46%;top:auto;bottom:10px}}
+</style>
 <div id="joy"><div id="knob"></div></div>
 <div id="keys"><kbd>W</kbd> 전진 · <kbd>S</kbd> 정지 &nbsp;<kbd>A</kbd><kbd>D</kbd> 선회<br><kbd>Space</kbd> 비상정지 &nbsp;<kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 호기 선택<br>장면을 한 번 클릭한 뒤 조작 · 드래그로 시점 회전</div>
 </div>
 
+<div id="dv"><canvas id="d_c"></canvas><button class="dbtn" id="d_back">← 시뮬레이터로</button><button class="dbtn" id="d_fold">제어창 ▾</button><div id="d_hud"><div class="row" style="justify-content:space-between"><h1>🔍 상세 보기</h1><button class="dbtn" id="d_hide">접기</button></div>
+<h2>시점</h2>
+<div class="row"><button class="dbtn" data-v="iso">사선</button><button class="dbtn" data-v="side">측면</button><button class="dbtn" data-v="front">정면</button><button class="dbtn" data-v="back">후면</button><button class="dbtn" data-v="top">평면</button><button class="dbtn" data-v="under">아래</button></div>
+<div class="row"><label><input type="checkbox" id="d_spin"> 천천히 회전</label></div>
+<h2>표시</h2>
+<div class="row"><span>껍질 투명도</span><input type="range" id="d_op" min="0.05" max="1" step="0.05" value="1"><span class="v" id="d_opv">100%</span></div>
+<div class="row"><label><input type="checkbox" id="d_shell" checked> 거북 몸체</label><label><input type="checkbox" id="d_trk" checked> 궤도</label></div>
+<div class="row"><label><input type="checkbox" id="d_wire"> 와이어프레임</label><label><input type="checkbox" id="d_jt"> 관절 위치</label></div>
+<div class="row"><label><input type="checkbox" id="d_grid"> 바닥 격자</label></div>
+<h2>이동 (궤도·다리 동기)</h2>
+<div class="row"><span>속도</span><input type="range" id="d_vel" min="0" max="0.5" step="0.01" value="0.2"><span class="v" id="d_velv">0.20</span></div>
+<div class="row"><span>선회</span><input type="range" id="d_trn" min="-1" max="1" step="0.05" value="0"><span class="v" id="d_trnv">0.00</span></div>
+<div class="row"><label><input type="checkbox" id="d_lw"> 관절 보행(궤도 없음)</label></div>
+<div class="row"><label><input type="checkbox" id="d_man"> 다리 수동 자세</label></div>
+<div class="row"><span>위상</span><input type="range" id="d_ph" min="0" max="360" step="1" value="0"><span class="v" id="d_phv">0°</span></div>
+<h2>머리</h2>
+<div class="row"><label><input type="checkbox" id="d_mh"> 머리 수동</label></div>
+<div class="row"><span>팬</span><input type="range" id="d_pan" min="-26" max="26" step="1" value="0"><span class="v" id="d_panv">0°</span></div>
+<div class="row"><span>틸트</span><input type="range" id="d_tlt" min="-15" max="15" step="1" value="0"><span class="v" id="d_tltv">0°</span></div>
+<div class="row"><button class="dbtn" id="d_reset">초기화</button></div>
+<div style="color:var(--mut);font-size:11px;margin-top:6px">드래그 회전 · 휠/핀치 확대 · 우클릭/두 손가락 이동</div></div></div>
 <div id="loading" style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--card);padding:14px 20px;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.2)">거북이 모델 불러오는 중…</div>
 <button id="hudOpen" class="btn" style="display:none;position:fixed;right:12px;top:12px;z-index:5;box-shadow:0 2px 10px rgba(0,0,0,.2)">☰ 제어창</button>
 <div id="hud">
-<div style="display:flex;justify-content:flex-end;margin:-4px 0 4px"><button id="dlBtn" class="btn" style="padding:3px 10px;margin-right:6px" title="모델이 포함된 단일 HTML 파일로 저장">💾 다운로드</button><button id="hudFold" class="btn" style="padding:3px 10px">접기 ▸</button></div>
+<div style="display:flex;justify-content:flex-end;margin:-4px 0 4px"><button id="openDetail" class="btn" style="padding:3px 10px;margin-right:6px" title="로봇 1대를 배경 없이 자세히 보기">🔍 상세 보기</button><button id="dlBtn" class="btn" style="padding:3px 10px;margin-right:6px" title="모델이 포함된 단일 HTML 파일로 저장">💾 다운로드</button><button id="hudFold" class="btn" style="padding:3px 10px">접기 ▸</button></div>
 <style>
 #hud{position:fixed;right:12px;top:12px;bottom:12px;width:332px;overflow:auto;background:var(--card);border-radius:14px;padding:14px;box-shadow:0 2px 14px rgba(0,0,0,.16)}
 #hud h3{margin:14px 0 7px;font-size:12px;color:var(--mut);font-weight:600;letter-spacing:.02em}
@@ -101,6 +137,7 @@ body.hudoff #joywrap{bottom:14px!important}
 <button class="btn" id="catReset" style="margin:4px 0">궤도 기본값</button>
 <label class="chk"><input type="checkbox" id="stretch" checked> 다리를 늘려 바닥에 닿게</label>
 <label class="chk"><input type="checkbox" id="showcat" checked> 무한궤도 표시</label>
+<label class="chk"><input type="checkbox" id="legwalk"> 관절 보행 (URDF 구동, 궤도 없음, 최대 0.07 m/s)</label>
 
 <h3>보기</h3>
 <label class="chk"><input type="checkbox" id="trail" checked> 이동 경로 표시</label>
@@ -269,24 +306,139 @@ function makeSkin(geo){
     var x=P[3*i],y=P[3*i+1],z=P[3*i+2],bj=-1,bd=1e9;
     if(y<HIPY){for(var j=0;j<4;j++){var d=Math.hypot(x-LEGC[j][0],z-LEGC[j][1]);if(d<bd){bd=d;bj=j}}}
     if(bj>=0&&bd<0.115){var w=sstep(HIPY,0.06,y);if(w>0)leg[bj].push([i,w]);continue}
+    /* 앞다리 어깨 아치(HIPY~0.17): 바깥쪽 팔 부분만 포함해 어깨가 같이 움직이게 */
+    if(y>=HIPY&&y<0.17&&x>0.19&&Math.abs(z)>0.11){var jj=z>0?0:1,dd=Math.hypot(x-LEGC[jj][0],z-LEGC[jj][1]);if(dd<0.09){var w2=sstep(0.17,HIPY,y);if(w2>0){leg[jj].push([i,w2]);continue}}}
     if(x>0.24&&Math.abs(z)<0.14){var hw=sstep(0.24,0.29,x);if(hw>0)head.push([i,hw])}
   }
   function pack(a){var ix=new Int32Array(a.length),w=new Float32Array(a.length);for(var k=0;k<a.length;k++){ix[k]=a[k][0];w[k]=a[k][1]}return {ix:ix,w:w}}
   return {pa:pa,base:base,leg:leg.map(pack),head:pack(head)};
 }
+/* ---------- 관절 보행 (궤도 없음): URDF(tortoise_walk.urdf)를 읽어 FK/IK로 구동 ---------- */
+var URDF_TXT=`<?xml version="1.0"?>
+<robot name="tortoise_walker">
+  <link name="base_link">
+  </link>
+  <link name="neck_pan_link">
+  </link>
+  <joint name="neck_pan" type="revolute"><parent link="base_link"/><child link="neck_pan_link"/><origin xyz="0.2400 0.0000 0.0200" rpy="0 0 0"/><axis xyz="0 0 1"/><limit lower="-0.45" upper="0.45" effort="1.0" velocity="5.0"/></joint>
+  <link name="head_link">
+  </link>
+  <joint name="neck_tilt" type="revolute"><parent link="neck_pan_link"/><child link="head_link"/><origin xyz="0.0000 0.0000 0.0250" rpy="0 0 0"/><axis xyz="0 1 0"/><limit lower="-0.26" upper="0.26" effort="1.0" velocity="5.0"/></joint>
+  <link name="fl_abd">
+  </link>
+  <joint name="fl_hip_abd" type="revolute"><parent link="base_link"/><child link="fl_abd"/><origin xyz="0.2500 0.1700 0.0000" rpy="0 0 0"/><axis xyz="1 0 0"/><limit lower="-0.6" upper="0.6" effort="3.4" velocity="5.0"/></joint>
+  <link name="fl_thigh">
+  </link>
+  <joint name="fl_hip_pitch" type="revolute"><parent link="fl_abd"/><child link="fl_thigh"/><origin xyz="0.0000 0.0000 0.0000" rpy="0 0 0"/><axis xyz="0 1 0"/><limit lower="-1.0" upper="1.0" effort="3.4" velocity="5.0"/></joint>
+  <link name="fl_shank">
+  </link>
+  <joint name="fl_knee" type="revolute"><parent link="fl_thigh"/><child link="fl_shank"/><origin xyz="0.0000 0.0000 -0.0625" rpy="0 0 0"/><axis xyz="0 1 0"/><limit lower="-2.0" upper="2.0" effort="2.0" velocity="5.0"/></joint>
+  <link name="fl_foot"></link>
+  <joint name="fl_foot_fixed" type="fixed"><parent link="fl_shank"/><child link="fl_foot"/><origin xyz="0 0 -0.0625"/></joint>
+  <link name="fr_abd">
+  </link>
+  <joint name="fr_hip_abd" type="revolute"><parent link="base_link"/><child link="fr_abd"/><origin xyz="0.2500 -0.1700 0.0000" rpy="0 0 0"/><axis xyz="1 0 0"/><limit lower="-0.6" upper="0.6" effort="3.4" velocity="5.0"/></joint>
+  <link name="fr_thigh">
+  </link>
+  <joint name="fr_hip_pitch" type="revolute"><parent link="fr_abd"/><child link="fr_thigh"/><origin xyz="0.0000 0.0000 0.0000" rpy="0 0 0"/><axis xyz="0 1 0"/><limit lower="-1.0" upper="1.0" effort="3.4" velocity="5.0"/></joint>
+  <link name="fr_shank">
+  </link>
+  <joint name="fr_knee" type="revolute"><parent link="fr_thigh"/><child link="fr_shank"/><origin xyz="0.0000 0.0000 -0.0625" rpy="0 0 0"/><axis xyz="0 1 0"/><limit lower="-2.0" upper="2.0" effort="2.0" velocity="5.0"/></joint>
+  <link name="fr_foot"></link>
+  <joint name="fr_foot_fixed" type="fixed"><parent link="fr_shank"/><child link="fr_foot"/><origin xyz="0 0 -0.0625"/></joint>
+  <link name="rl_abd">
+  </link>
+  <joint name="rl_hip_abd" type="revolute"><parent link="base_link"/><child link="rl_abd"/><origin xyz="-0.2150 0.1950 0.0000" rpy="0 0 0"/><axis xyz="1 0 0"/><limit lower="-0.6" upper="0.6" effort="3.4" velocity="5.0"/></joint>
+  <link name="rl_thigh">
+  </link>
+  <joint name="rl_hip_pitch" type="revolute"><parent link="rl_abd"/><child link="rl_thigh"/><origin xyz="0.0000 0.0000 0.0000" rpy="0 0 0"/><axis xyz="0 1 0"/><limit lower="-1.0" upper="1.0" effort="3.4" velocity="5.0"/></joint>
+  <link name="rl_shank">
+  </link>
+  <joint name="rl_knee" type="revolute"><parent link="rl_thigh"/><child link="rl_shank"/><origin xyz="0.0000 0.0000 -0.0625" rpy="0 0 0"/><axis xyz="0 1 0"/><limit lower="-2.0" upper="2.0" effort="2.0" velocity="5.0"/></joint>
+  <link name="rl_foot"></link>
+  <joint name="rl_foot_fixed" type="fixed"><parent link="rl_shank"/><child link="rl_foot"/><origin xyz="0 0 -0.0625"/></joint>
+  <link name="rr_abd">
+  </link>
+  <joint name="rr_hip_abd" type="revolute"><parent link="base_link"/><child link="rr_abd"/><origin xyz="-0.2150 -0.1900 0.0000" rpy="0 0 0"/><axis xyz="1 0 0"/><limit lower="-0.6" upper="0.6" effort="3.4" velocity="5.0"/></joint>
+  <link name="rr_thigh">
+  </link>
+  <joint name="rr_hip_pitch" type="revolute"><parent link="rr_abd"/><child link="rr_thigh"/><origin xyz="0.0000 0.0000 0.0000" rpy="0 0 0"/><axis xyz="0 1 0"/><limit lower="-1.0" upper="1.0" effort="3.4" velocity="5.0"/></joint>
+  <link name="rr_shank">
+  </link>
+  <joint name="rr_knee" type="revolute"><parent link="rr_thigh"/><child link="rr_shank"/><origin xyz="0.0000 0.0000 -0.0625" rpy="0 0 0"/><axis xyz="0 1 0"/><limit lower="-2.0" upper="2.0" effort="2.0" velocity="5.0"/></joint>
+  <link name="rr_foot"></link>
+  <joint name="rr_foot_fixed" type="fixed"><parent link="rr_shank"/><child link="rr_foot"/><origin xyz="0 0 -0.0625"/></joint>
+</robot>
+`;
+var UR=(function(){
+  var J={},re=/<joint\s+name="([^"]+)"\s+type="([^"]+)">\s*<parent link="([^"]+)"\/>\s*<child link="([^"]+)"\/>\s*<origin xyz="([^"]+)"[^>]*\/>(?:\s*<axis xyz="([^"]+)"\/>)?(?:\s*<limit lower="([^"]+)" upper="([^"]+)")?/g,m;
+  while((m=re.exec(URDF_TXT))){J[m[1]]={type:m[2],parent:m[3],child:m[4],xyz:m[5].trim().split(/\s+/).map(Number),axis:m[6]?m[6].trim().split(/\s+/).map(Number):[0,0,1],lo:m[7]!==undefined?+m[7]:-1e9,hi:m[8]!==undefined?+m[8]:1e9}}
+  return {J:J,n:Object.keys(J).length};
+})();
+/* 3x3 행렬 + 이동: {r:[9],t:[3]} */
+function mI(){return {r:[1,0,0,0,1,0,0,0,1],t:[0,0,0]}}
+function mMul(a,b){var A=a.r,B=b.r,r=[],i,j;for(i=0;i<3;i++)for(j=0;j<3;j++)r.push(A[3*i]*B[j]+A[3*i+1]*B[3+j]+A[3*i+2]*B[6+j]);
+  return {r:r,t:[A[0]*b.t[0]+A[1]*b.t[1]+A[2]*b.t[2]+a.t[0],A[3]*b.t[0]+A[4]*b.t[1]+A[5]*b.t[2]+a.t[1],A[6]*b.t[0]+A[7]*b.t[1]+A[8]*b.t[2]+a.t[2]]}}
+function mInv(a){var R=a.r,r=[R[0],R[3],R[6],R[1],R[4],R[7],R[2],R[5],R[8]],t=a.t;return {r:r,t:[-(r[0]*t[0]+r[1]*t[1]+r[2]*t[2]),-(r[3]*t[0]+r[4]*t[1]+r[5]*t[2]),-(r[6]*t[0]+r[7]*t[1]+r[8]*t[2])]}}
+function mRot(ax,q){var l=Math.hypot(ax[0],ax[1],ax[2])||1,x=ax[0]/l,y=ax[1]/l,z=ax[2]/l,c=Math.cos(q),s=Math.sin(q),C=1-c;
+  return {r:[c+x*x*C,x*y*C-z*s,x*z*C+y*s,y*x*C+z*s,c+y*y*C,y*z*C-x*s,z*x*C-y*s,z*y*C+x*s,c+z*z*C],t:[0,0,0]}}
+function mTr(t){return {r:[1,0,0,0,1,0,0,0,1],t:t.slice()}}
+function jT(name,q){var j=UR.J[name];return mMul(mTr(j.xyz),mRot(j.axis,q))}      /* URDF 관절 변환 = 이동(origin) × 회전(axis,q) */
+function legPose(k,q){   /* 힙(abd 관절 원점) 기준: 허벅지·정강이 변환. 힙 이동은 제외 */
+  var Ta=mRot(UR.J[k+'_hip_abd'].axis,q[0]),Tt=mMul(Ta,jT(k+'_hip_pitch',q[1])),Ts=mMul(Tt,jT(k+'_knee',q[2]));
+  return {Ta:Ta,Tt:Tt,Ts:Ts};
+}
+var WL={S:0.06,HL:0.022,HH:0.112,OUT:0.04,DUTY:0.8,PH:[0.25,0.75,0,0.5]};   // 보폭·들림·서있는 힙 높이·발 바깥 벌림 / LEGC 순서: 앞+z, 앞-z, 뒤+z, 뒤-z / 크롤 순서 뒤→앞→뒤→앞
+function urdfIK(k,front,tx,ty,tz){   /* 힙 기준 발 위치 → [abd,hip_pitch,knee] (URDF 링크 길이·관절 한계 사용) */
+  var A=-UR.J[k+'_knee'].xyz[2],B=-UR.J[k+'_foot_fixed'].xyz[2],r=Math.hypot(ty,tz),q0=Math.atan2(ty,-tz);
+  var L=Math.min(Math.hypot(tx,r),A+B-1e-4),c=Math.max(-1,Math.min(1,(L*L-A*A-B*B)/(2*A*B))),t2=Math.acos(c),best=null;
+  for(var sg=-1;sg<=1;sg+=2){var q2=sg*t2,q1=Math.atan2(-tx,r)-Math.atan2(B*Math.sin(q2),A+B*Math.cos(q2)),ex=-A*Math.sin(q1);
+    if(!best||(front?ex<best.ex:ex>best.ex))best={q:[q0,q1,q2],ex:ex}}
+  var q=best.q,n=[k+'_hip_abd',k+'_hip_pitch',k+'_knee'];
+  for(var i=0;i<3;i++){var J=UR.J[n[i]];q[i]=Math.max(J.lo,Math.min(J.hi,q[i]))}
+  return q;
+}
+function walkLegs(r,amp){
+  var sk=r.skin,P=sk.pa.array,B=sk.base,g=r.gph||0,TW=2*Math.PI;r.jq=r.jq||[];
+  for(var j=0;j<4;j++){
+    var cx=LEGC[j][0],cz=LEGC[j][1],front=cx>0,k=(front?'f':'r')+(cz>0?'r':'l'),side=cz>0?-1:1;   /* 메시 +z = URDF -y */
+    var u=(((g-WL.PH[j])%1)+1)%1,S=WL.S*amp,Hh=WL.HL*amp,x,lift;
+    if(u<1-WL.DUTY){var t=u/(1-WL.DUTY);x=-S/2+S*(t-Math.sin(TW*t)/TW);lift=Hh*(1-Math.cos(TW*t))/2}
+    else{var t2=(u-(1-WL.DUTY))/WL.DUTY;x=S/2-S*t2;lift=0}
+    var q=urdfIK(k,front,x,side*WL.OUT,-WL.HH+lift);r.jq[j]=q;
+    var T=legPose(k,q),Rt=T.Tt,Rs=mMul(T.Ts,mInv(mTr([0,0,UR.J[k+'_knee'].xyz[2]])));
+    var A=-UR.J[k+'_knee'].xyz[2],Bl=-UR.J[k+'_foot_fixed'].xyz[2];
+    var ank=mMul(T.Ts,mTr([0,0,-Bl])).t,fa0=-0.9*(q[1]+q[2]),ay=[T.Ta.r[1],T.Ta.r[4],T.Ta.r[7]],RF=mRot(ay,fa0).r;   /* 발목 보정: 발은 지면과 평행 유지 */
+    var L=sk.leg[j],ix=L.ix,W=L.w,Rr=Rt.r,Rtt=Rt.t,Rss=Rs.r,Rst=Rs.t;
+    for(var m=0;m<ix.length;m++){
+      var i3=3*ix[m],w=W[m],X=B[i3]-cx,Y=-(B[i3+2]-cz),Z=B[i3+1]-HIPY;
+      var tx=Rr[0]*X+Rr[1]*Y+Rr[2]*Z+Rtt[0],ty=Rr[3]*X+Rr[4]*Y+Rr[5]*Z+Rtt[1],tz=Rr[6]*X+Rr[7]*Y+Rr[8]*Z+Rtt[2];
+      var sbl=sstep(A-0.02,A+0.02,-Z),mx=tx,my=ty,mz=tz;
+      if(sbl>0){
+        var sx=Rss[0]*X+Rss[1]*Y+Rss[2]*Z+Rst[0],sy=Rss[3]*X+Rss[4]*Y+Rss[5]*Z+Rst[1],sz=Rss[6]*X+Rss[7]*Y+Rss[8]*Z+Rst[2],ff=sstep(-0.09,-0.105,Z);
+        if(ff>0){var fa=fa0*ff,RR=mRot(ay,fa).r,ux=sx-ank[0],uy=sy-ank[1],uz=sz-ank[2];
+          sx=ank[0]+RR[0]*ux+RR[1]*uy+RR[2]*uz;sy=ank[1]+RR[3]*ux+RR[4]*uy+RR[5]*uz;sz=ank[2]+RR[6]*ux+RR[7]*uy+RR[8]*uz}
+        mx=tx+(sx-tx)*sbl;my=ty+(sy-ty)*sbl;mz=tz+(sz-tz)*sbl}
+      P[i3]=B[i3]+w*(cx+mx-B[i3]);P[i3+1]=B[i3+1]+w*(HIPY+mz-B[i3+1]);P[i3+2]=B[i3+2]+w*(cz-my-B[i3+2]);
+    }
+  }
+}
 function poseSkin(r,amp,t,ext){
   var sk=r.skin;if(!sk)return;var P=sk.pa.array,B=sk.base,ph=r.phase;
-  for(var j=0;j<4;j++){
-    var cx=LEGC[j][0],cz=LEGC[j][1],a0=ph+LEGC[j][2],th=0.5*amp*Math.sin(a0),lift=0.022*amp*Math.max(0,Math.cos(a0));
+  if(r.lw)walkLegs(r,amp);else for(var j=0;j<4;j++){
+    var cx=LEGC[j][0],cz=LEGC[j][1],a0=ph+LEGC[j][2],front=cx>0,th=(front?0.52:0.38)*amp*Math.sin(a0),lift=0.022*amp*Math.max(0,Math.cos(a0));
+    var cb0=Math.max(0,Math.cos(a0)),be=(front?0.44:0.2)*amp*cb0*cb0*(cz>0?-1:1);   // 측방 들림(스윙 구간만, 바깥쪽)
     var L=sk.leg[j],ix=L.ix,W=L.w;
     for(var k=0;k<ix.length;k++){
       var i3=3*ix[k],w=W[k],a=th*w,c=Math.cos(a),s=Math.sin(a),dx=B[i3]-cx,by=B[i3+1],dy=by-ext*clamp((HIPY-by)/HIPY,0,1)-HIPY;
-      P[i3]=cx+dx*c-dy*s;P[i3+1]=HIPY+dx*s+dy*c+lift*w;P[i3+2]=B[i3+2];
+      var py=HIPY+dx*s+dy*c+lift*w,pz=B[i3+2]-cz,b2=be*w,cbb=Math.cos(b2),sbb=Math.sin(b2),qy=py-HIPY;
+      P[i3]=cx+dx*c-dy*s;P[i3+1]=HIPY+qy*cbb-pz*sbb;P[i3+2]=cz+qy*sbb+pz*cbb;
     }
   }
   var H=sk.head,hx=HEADP[0],hy=HEADP[1];
   var nod=0.07*amp*Math.sin(ph*2)+0.03*Math.sin(t*0.9+r.id*2);
   var yaw=clamp(-r.w*0.35,-0.45,0.45)+0.16*Math.sin(t*0.45+r.id*1.7)*(1-0.5*amp);
+  if(r.mh){nod=r.mh[1];yaw=r.mh[0]}
   var cy=Math.cos(yaw),sy=Math.sin(yaw),shift=0.012*amp*Math.sin(ph);
   for(var k2=0;k2<H.ix.length;k2++){
     var i4=3*H.ix[k2],w2=H.w[k2],dx2=B[i4]-hx,dy2=B[i4+1]-hy,dz2=B[i4+2];
@@ -332,6 +484,7 @@ var logDirty=true;
 /* ---------- 입력 ---------- */
 var keys={},joy={x:0,y:0};
 addEventListener('keydown',function(e){
+  if(window.__dvOpen)return;
   var k=e.key.toLowerCase();
   if(e.target&&(e.target.tagName==='SELECT'||e.target.tagName==='INPUT')&&k!==' '&&!/^[wasd]$/.test(k)&&!/^[1-3]$/.test(k)&&!/^arrow/.test(k))return;
   if(k===' '){e.preventDefault();if(robots[sel])toggleEstop(robots[sel]);return}
@@ -340,6 +493,7 @@ addEventListener('keydown',function(e){
   if('wasd'.indexOf(k)>=0&&k.length===1){keys[k]=true;e.preventDefault()}
 });
 addEventListener('keyup',function(e){
+  if(window.__dvOpen)return;
   var k=e.key.toLowerCase();if(k==='arrowup')k='w';if(k==='arrowdown')k='s';if(k==='arrowleft')k='a';if(k==='arrowright')k='d';keys[k]=false});
 addEventListener('blur',function(){keys={}});
 (function(){
@@ -429,6 +583,7 @@ function step(r,dt){
       vCmd=0;txt='둘러보기';r.asT-=dt;if(r.asT<=0){pickTarget(r);r.as='go'}
     }
   }
+  if($('#legwalk').checked&&vCmd>0.07)vCmd=0.07;
   if(r.estop){vCmd=0;wCmd=0;kind='bad';txt='비상정지';hard=true}
   if(r.bump>0&&vCmd>0&&!r.estop){vCmd=0;kind='warn';txt='접촉 정지';hard=true}
   // 전방 초음파 감속
@@ -466,12 +621,14 @@ function animate(r,dt,t){
   r.chassis.visible=$('#showcat').checked;r.chassis.scale.set(cs,cs,cs*cw);r.chassis.position.set(cxo,cyo,0);
   var TW=0.35*cs*cw;r.dL+=(r.v-r.w*TW)*dt;r.dR+=(r.v+r.w*TW)*dt;
   var kk=2*PI*TPAD/(TP*cs);r.cmat.userData.u.uAL.value=(r.dL*kk)%(2*PI);r.cmat.userData.u.uAR.value=(r.dR*kk)%(2*PI);
+  var lw=$('#legwalk').checked;r.lw=lw;
+  if(lw){r.chassis.visible=false;r.gph=((r.gph||0)+WL.DUTY*Math.max(0,r.v)/WL.S*dt)%1;amp=Math.min(1,Math.max(0,r.v)/0.02);ext=0}
   poseSkin(r,amp,t,ext);
   // 몸통은 아주 약하게만 흔들어 걸음 무게감을 준다
   var b=r.body,ph=r.phase;
   b.rotation.z=amp*0.012*Math.sin(ph)+clamp(r.accel*0.02,-0.03,0.03);
   b.rotation.x=amp*0.014*Math.sin(ph*2);
-  b.position.y=bh+amp*0.004*Math.abs(Math.sin(ph));
+  b.position.y=bh-(lw?HIPY-WL.HH:0)+amp*0.004*Math.abs(Math.sin(ph));
   r.ring.material.opacity=(robots[sel]===r)?0.95:0.4;
   r.ring.scale.setScalar(robots[sel]===r?1:0.9);
   r.tline.visible=$('#trail').checked;
@@ -533,7 +690,7 @@ $('#dlBtn').onclick=function(){
     b.textContent='저장됨 ✓';
   }).catch(function(e){console.error(e);b.textContent=(e&&/declin|cancel|reject/i.test(String(e.message||e)))?'취소됨':'저장 불가 — 대화창에서 받기'}).then(function(){setTimeout(function(){b.textContent=old;b.disabled=false},2500)});
 };
-if(window.EMB||window.PWA)$('#dlBtn').style.display='none';
+if(window.EMB)$('#dlBtn').style.display='none';
 $('#hudFold').onclick=function(){setHud(false)};$('#hudOpen').onclick=function(){setHud(true)};
 try{if(localStorage.getItem('tortoiseHud')==='0')setHud(false)}catch(e){}
 $('#fence').onchange=function(){fenceGroup.visible=$('#fence').checked};
@@ -558,6 +715,7 @@ var lastLoadErr=false;
 var last=performance.now(),acc=0,prevTarget=new THREE.Vector3();
 function loop(now){
   requestAnimationFrame(loop);
+  if(window.__dvOpen){last=now;return}
   var dt=Math.min(0.05,(now-last)/1000);last=now;simT+=dt;
   robots.forEach(function(r){if(r.active){step(r,dt);animate(r,dt,simT)}});
   if($('#follow').checked&&robots[sel]){var r=robots[sel],tx=r.x,tz=r.z;var dx=(tx-controls.target.x)*Math.min(1,dt*3),dz=(tz-controls.target.z)*Math.min(1,dt*3);
@@ -567,6 +725,95 @@ function loop(now){
   renderer.render(scene,camera);
 }
 requestAnimationFrame(loop);
+function initDetail(){
+var $=function(s){return document.querySelector(s.replace(/#(\w+)/,'#d_$1'))};
+var dark=window.matchMedia&&matchMedia('(prefers-color-scheme:dark)').matches;
+var canvas=document.getElementById('d_c');
+var renderer=new THREE.WebGLRenderer({canvas:canvas,antialias:true,alpha:false});
+renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+var scene=new THREE.Scene();scene.background=new THREE.Color(dark?0x1f2430:0xeceff3);
+var camera=new THREE.PerspectiveCamera(40,1,0.02,50);
+var controls=new THREE.OrbitControls(camera,canvas);controls.enableDamping=true;controls.dampingFactor=0.08;controls.minDistance=0.35;controls.maxDistance=6;controls.target.set(0,0.2,0);
+scene.add(new THREE.HemisphereLight(0xffffff,0x8a93a0,0.9));
+var sun=new THREE.DirectionalLight(0xffffff,0.9);sun.position.set(2,3.5,2.5);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+var sc=sun.shadow.camera;sc.left=-1.2;sc.right=1.2;sc.top=1.2;sc.bottom=-1.2;sc.near=0.5;sc.far=9;sun.shadow.bias=-0.0006;sun.shadow.normalBias=0.01;scene.add(sun);
+var fill=new THREE.DirectionalLight(0xffffff,0.35);fill.position.set(-2.5,1.5,-2);scene.add(fill);
+var floor=new THREE.Mesh(new THREE.PlaneGeometry(8,8),new THREE.ShadowMaterial({opacity:dark?0.35:0.18}));floor.rotation.x=-PI/2;floor.receiveShadow=true;scene.add(floor);
+var grid=new THREE.GridHelper(4,40,dark?0x4b5563:0xb8c0cc,dark?0x374151:0xd5dae1);grid.visible=false;scene.add(grid);
+
+var TMAT=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.62,metalness:0,transparent:true});
+var R={phase:0,w:0,id:0,skin:null,mh:null,gph:0,lw:false},body,chassis,cmat,dL=0,dR=0;
+var jointGroup=new THREE.Group();jointGroup.visible=false;
+function addJoints(root){
+  var m=new THREE.MeshBasicMaterial({color:0xef4444,depthTest:false,transparent:true}),m2=new THREE.MeshBasicMaterial({color:0x2563eb,depthTest:false,transparent:true});
+  LEGC.forEach(function(l){var s=new THREE.Mesh(new THREE.SphereGeometry(0.012,12,12),m);s.position.set(l[0],HIPY,l[1]);s.renderOrder=10;jointGroup.add(s)});
+  var h=new THREE.Mesh(new THREE.SphereGeometry(0.014,12,12),m2);h.position.set(HEADP[0],HEADP[1],0);h.renderOrder=10;jointGroup.add(h);
+  var pts=[new THREE.Vector3(HEADP[0],0.099,0),new THREE.Vector3(HEADP[0],HEADP[1]+0.08,0)];
+  var ln=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0x2563eb,depthTest:false}));ln.renderOrder=10;jointGroup.add(ln);
+  root.add(jointGroup);
+}
+var root=new THREE.Group();scene.add(root);
+function toFloatColor(o){var ca=o.geometry.attributes.color,n=ca.count,cf=new Float32Array(3*n);
+  for(var q=0;q<n;q++){cf[3*q]=ca.array[ca.itemSize*q]/255;cf[3*q+1]=ca.array[ca.itemSize*q+1]/255;cf[3*q+2]=ca.array[ca.itemSize*q+2]/255}
+  o.geometry.setAttribute('color',new THREE.BufferAttribute(cf,3))}
+
+body=modelTemplate.clone(true);chassis=chassisTemplate.clone(true);cmat=makeChassisMat();
+body.traverse(function(o){if(o.isMesh&&!R.skin){o.geometry=o.geometry.clone();o.frustumCulled=false;o.material=TMAT;o.castShadow=true;toFloatColor(o);o.geometry.computeVertexNormals();R.skin=makeSkin(o.geometry)}});
+chassis.traverse(function(o){if(o.isMesh){o.geometry=o.geometry.clone();o.frustumCulled=false;o.material=cmat;o.castShadow=true;toFloatColor(o);o.geometry.computeVertexNormals();makeTrack(o.geometry)}});
+root.add(body);root.add(chassis);addJoints(root);
+/* 시점 */
+function setView(v){
+  var t=controls.target.set(0,0.2,0),d=1.5,p={iso:[1.0,0.75,1.1],side:[0,0.22,1],front:[1,0.22,0],back:[-1,0.22,0],top:[0.0001,1,0.0001],under:[0.0001,-1,0.0001]}[v];
+  var l=Math.hypot(p[0],p[1],p[2]);camera.position.set(t.x+p[0]/l*d,t.y+p[1]/l*d,t.z+p[2]/l*d);controls.update();
+  Array.prototype.forEach.call(document.querySelectorAll('#dv [data-v]'),function(b){b.classList.toggle('on',b.dataset.v===v)});
+}
+Array.prototype.forEach.call(document.querySelectorAll('#dv [data-v]'),function(b){b.onclick=function(){setView(b.dataset.v)}});
+$('#spin').onchange=function(){controls.autoRotate=this.checked;controls.autoRotateSpeed=1.2};
+var ui={bh:-0.01,cs:0.32,cx:-0.02,cw:0.86,cy:0},running=false;
+function simCfg(){var g=function(id,d){var e=document.querySelector(id);var x=e?parseFloat(e.value):d;return isFinite(x)?x:d};ui.bh=g('#bh',-0.01);ui.cs=g('#cs',0.32);ui.cx=g('#cx',-0.02);ui.cw=g('#cw',0.86);ui.cy=g('#cy',0)}
+function pct(id,fmt){var e=$('#'+id);e.oninput=function(){$('#'+id+'v').textContent=fmt(+e.value)}}
+pct('op',function(v){return Math.round(v*100)+'%'});pct('vel',function(v){return v.toFixed(2)});pct('trn',function(v){return v.toFixed(2)});pct('ph',function(v){return v+'°'});pct('pan',function(v){return v+'°'});pct('tlt',function(v){return v+'°'});
+$('#grid').onchange=function(){grid.visible=this.checked};
+$('#jt').onchange=function(){jointGroup.visible=this.checked};
+$('#shell').onchange=function(){if(body)body.visible=this.checked};
+$('#trk').onchange=function(){if(chassis)chassis.visible=this.checked};
+$('#wire').onchange=function(){TMAT.wireframe=this.checked;if(cmat)cmat.wireframe=this.checked};
+$('#reset').onclick=function(){
+  [['op',1],['vel',0.2],['trn',0],['ph',0],['pan',0],['tlt',0]].forEach(function(a){var e=$('#'+a[0]);e.value=a[1];e.oninput()});
+  ['man','mh','wire','jt','grid','spin'].forEach(function(id){var e=$('#'+id);e.checked=false;e.onchange&&e.onchange()});
+  ['shell','trk'].forEach(function(id){var e=$('#'+id);e.checked=true;e.onchange()});setView('iso')};
+$('#hide').onclick=function(){$('#hud').style.display='none';$('#fold').style.display='block'};
+$('#fold').onclick=function(){$('#hud').style.display='';$('#fold').style.display='none'};
+function resize(){var w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+var last=0,reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches;
+function frame(ts){
+  if(!running)return;requestAnimationFrame(frame);
+  var dt=last?Math.min((ts-last)/1000,0.05):0;last=ts;
+  simCfg();
+  if(R.skin){
+    var man=$('#man').checked,lw=$('#lw').checked,v=man?0:+$('#vel').value,w=man?0:+$('#trn').value*0.6;if(lw)v=Math.min(v,0.07);
+    var amp;R.lw=lw;
+    if(man){amp=1;R.phase=+$('#ph').value*PI/180;R.gph=+$('#ph').value/360}else{R.phase+=(v/0.2)*PI*2*dt;amp=lw?Math.min(1,v/0.02):Math.min(1,v/0.06);if(lw)R.gph=(R.gph+WL.DUTY*v/WL.S*dt)%1}
+    chassis.visible=lw?false:$('#trk').checked;
+    R.w=w;
+    R.mh=$('#mh').checked?[+$('#pan').value*PI/180*-1,+$('#tlt').value*PI/180*-1]:null;
+    var TW=0.35*ui.cs*ui.cw;dL+=(v-w*TW)*dt;dR+=(v+w*TW)*dt;
+    var kk=2*PI*TPAD/(TP*ui.cs);cmat.userData.u.uAL.value=(dL*kk)%(2*PI);cmat.userData.u.uAR.value=(dR*kk)%(2*PI);
+    chassis.scale.set(ui.cs,ui.cs,ui.cs*ui.cw);chassis.position.set(ui.cx,ui.cy,0);
+    poseSkin(R,amp,ts/1000,0);
+    body.position.y=ui.bh-(lw?HIPY-WL.HH:0);
+    var op=+$('#op').value;TMAT.opacity=op;TMAT.depthWrite=op>=0.99;
+  }
+  controls.update();renderer.render(scene,camera);
+}
+
+setView('iso');
+return {start:function(){running=true;last=0;resize();requestAnimationFrame(frame)},stop:function(){running=false},resize:resize};
+}
+var dvInst=null;
+document.getElementById('openDetail').onclick=function(){if(!modelTemplate||!chassisTemplate)return;if(!dvInst)dvInst=initDetail();document.getElementById('dv').style.display='block';window.__dvOpen=true;dvInst.start()};
+document.getElementById('d_back').onclick=function(){document.getElementById('dv').style.display='none';window.__dvOpen=false;if(dvInst)dvInst.stop()};
 function loadB64(url){return (window.EMB&&window.EMB[url]?Promise.resolve(window.EMB[url]):fetch(url).then(function(r){if(!r.ok)throw new Error(url+' '+r.status);return r.text()})).then(function(b){
   var bin=atob(b.trim()),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
   return new Promise(function(ok,ng){new THREE.GLTFLoader().parse(u.buffer,'',ok,ng)});

@@ -1,5 +1,5 @@
 /* 거북이 시뮬레이터 서비스워커: 앱 파일과 모델을 캐시해 오프라인 실행 */
-const CACHE = 'tortoise-sim-v1';
+const CACHE = 'tortoise-sim-v2';
 const FILES = [
   './', './index.html', './manifest.webmanifest',
   './lib/three.min.js', './lib/OrbitControls.js', './lib/GLTFLoader.js',
